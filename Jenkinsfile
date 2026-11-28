@@ -6,17 +6,17 @@ pipeline {
         maven 'M3'
     }
 
-    // Lancement automatique a chaque push sur GitHub
     triggers {
-        githubPush()              // webhook GitHub -> /github-webhook/
-        pollSCM('H/2 * * * *')    // secours : verifie GitHub toutes les 2 minutes
+        githubPush()
+        pollSCM('H/2 * * * *')
     }
 
     environment {
-        // MySQL de test sur le port 3307 (le 3306 est deja pris sous Windows)
         SPRING_DATASOURCE_URL      = 'jdbc:mysql://localhost:3307/test_db?createDatabaseIfNotExist=true'
         SPRING_DATASOURCE_USERNAME = 'root'
         SPRING_DATASOURCE_PASSWORD = 'root'
+        IMAGE_NAME = 'hejerdh/gestion-projets-back'
+        IMAGE_TAG  = "${BUILD_NUMBER}"
     }
 
     options {
@@ -35,7 +35,6 @@ pipeline {
         }
 
         stage('Demarrer MySQL (tests)') {
-            // Le test @SpringBootTest a besoin de MySQL (root/root, base test_db)
             steps {
                 sh '''
                     if docker ps --format '{{.Names}}' | grep -q '^mysql-ci$'; then
@@ -87,14 +86,38 @@ pipeline {
                 }
             }
         }
+
+        stage('Docker Build') {
+            steps {
+                dir('backend') {
+                    sh 'docker build -t $IMAGE_NAME:$IMAGE_TAG -t $IMAGE_NAME:latest .'
+                    sh 'docker images | grep gestion-projets-back'
+                }
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        docker push $IMAGE_NAME:$IMAGE_TAG
+                        docker push $IMAGE_NAME:latest
+                    '''
+                }
+            }
+        }
     }
 
     post {
         always {
             sh 'docker rm -f mysql-ci >/dev/null 2>&1 || true'
+            sh 'docker logout || true'
         }
         success {
-            echo 'Build OK : livrable genere dans backend/target/'
+            echo 'Build OK : image poussee sur Docker Hub'
         }
         failure {
             echo 'Build en echec : consulter la Console Output'
