@@ -73,6 +73,24 @@ pipeline {
             }
         }
 
+        stage('SonarQube') {
+            steps {
+                dir('backend') {
+                    withSonarQubeEnv('sonarqube') {
+                        sh 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=gestion-projets-back -Dsonar.projectName=gestion-projets-back'
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
         stage('Livrable (target)') {
             steps {
                 dir('backend') {
@@ -91,7 +109,6 @@ pipeline {
             steps {
                 dir('backend') {
                     sh 'docker build -t $IMAGE_NAME:$IMAGE_TAG -t $IMAGE_NAME:latest .'
-                    sh 'docker images | grep gestion-projets-back'
                 }
             }
         }
@@ -117,7 +134,7 @@ pipeline {
             sh 'docker logout || true'
         }
         success {
-            echo 'Build OK : image poussee sur Docker Hub'
+            echo 'Build OK : analyse SonarQube + Quality Gate passes, image poussee'
         }
         failure {
             echo 'Build en echec : consulter la Console Output'
