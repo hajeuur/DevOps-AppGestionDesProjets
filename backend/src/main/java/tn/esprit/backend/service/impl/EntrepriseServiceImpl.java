@@ -29,10 +29,9 @@ public class EntrepriseServiceImpl implements IEntrepriseService {
         entrepriseRepository.deleteById(id);
     }
 
-       @Override
+    @Override
     public Entreprise getEntrepriseById(Long id) {
-        Entreprise entreprise = null;
-       
+        return entrepriseRepository.findById(id).orElse(null);
     }
 
     @Override
